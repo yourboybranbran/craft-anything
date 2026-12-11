@@ -537,7 +537,8 @@ mod tests {
         assert!(!app.state.game.looking);
     }
 
-    #[cfg(unix)]
+    // macOS's file system refuses a name that isn't valid text, so there the folder can't exist.
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn a_non_text_folder_is_refused_before_a_look_starts() {
         use std::os::unix::ffi::OsStringExt;
