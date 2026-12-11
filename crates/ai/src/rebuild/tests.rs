@@ -5862,3 +5862,14 @@ fn build_detach_and_api_chat_keep_build_investigations_isolated() {
     );
     assert!(journal_text(&ws_b.investigation_dir()).contains("Keep in project B"), "project B chat writes into B's journal");
 }
+
+/// #1793: a builder that can't resume gets the brief with every later prompt; one that can doesn't.
+#[test]
+fn a_builder_that_cannot_resume_is_sent_the_brief_with_a_later_prompt() {
+    let brief = || "BRIEF for /work/xcom".to_string();
+    let alone = carry_the_brief(false, DECOMPILE_FIRST.to_string(), brief);
+    assert!(alone.contains("/work/xcom") && alone.ends_with(DECOMPILE_FIRST), "{alone}");
+    assert!(alone.find("BRIEF").unwrap() < alone.find(DECOMPILE_FIRST).unwrap(), "the brief comes first");
+    let resumed = carry_the_brief(true, DECOMPILE_FIRST.to_string(), || panic!("the brief isn't built for a conversation that holds it"));
+    assert_eq!(resumed, DECOMPILE_FIRST);
+}
