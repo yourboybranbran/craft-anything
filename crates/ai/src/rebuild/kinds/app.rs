@@ -11,6 +11,9 @@ pub const RUNS_BRIEF: &str = "The original is a console program, so it's compare
 /// What a console program with no original's runs is told, instead of a picture.
 pub const CONSOLE_BRIEF: &str = "This is a console program: it opens no window, so give it none and no option to save a picture of one. Craft Anything checks it by building it after each round; run it yourself with real input to test it.";
 
+/// What an app rebuilt as a website is told, instead of a `--screenshot` option (#1758).
+pub const SITE_APP_BRIEF: &str = "This app is rebuilt as a website, so it has no program to start and needs no `--screenshot` option, launcher or desktop wrapper. Build the site so its static files (index.html and its assets) are in dist/, build/ or out/ after the build. Craft Anything serves that folder and photographs it in a browser after each round; open it in a browser yourself to test it.";
+
 impl AppKind {
     pub const ID: &'static str = "app";
 }
@@ -62,6 +65,8 @@ impl TargetKind for AppKind {
         // is checked by its build.
         if !runs::captured(cx.ws).is_empty() {
             s.push(RUNS_BRIEF.to_string());
+        } else if stacks::is_site(&cx.ws.manifest.stack) {
+            s.push(SITE_APP_BRIEF.to_string());
         } else if screenshot::pictured(cx.ws) {
             s.push(screenshot::contract(cx.sees_pictures));
         } else {
@@ -74,9 +79,11 @@ impl TargetKind for AppKind {
         screenshot::pictured(ws)
     }
 
-    fn checks(&self, _ws: &Workspace) -> Vec<Box<dyn Check>> {
+    fn checks(&self, ws: &Workspace) -> Vec<Box<dyn Check>> {
+        // An app rebuilt as a website is photographed in a browser; any other, by its program.
+        let picture: Box<dyn Check> = if stacks::is_site(&ws.manifest.stack) { Box::new(SiteApp) } else { Box::new(WindowedApp) };
         // The sheet is asked for only when Deep mode decompiles a program target.
-        vec![Box::new(BuildCheck), Box::new(RunsCheck), Box::new(WindowedApp), Box::new(DeepOnly(MechanicsCheck))]
+        vec![Box::new(BuildCheck), Box::new(RunsCheck), picture, Box::new(DeepOnly(MechanicsCheck))]
     }
 }
 
@@ -95,5 +102,24 @@ impl Check for WindowedApp {
     }
     fn run(&self, cx: &mut CheckCx) -> Result<CheckResult, ToolError> {
         ScreenshotCheck.run(cx)
+    }
+}
+
+/// The picture check for an app rebuilt as a website: the built site is served and photographed
+/// in a browser, as a website's is, since there is no program to start with `--screenshot`.
+struct SiteApp;
+
+impl Check for SiteApp {
+    fn id(&self) -> &'static str {
+        website::WebVisualCheck.id()
+    }
+    fn applies(&self, cx: &CheckCx) -> bool {
+        stacks::is_site(&cx.ws.manifest.stack) && runs::captured(cx.ws).is_empty()
+    }
+    fn can_refine(&self, result: &CheckResult) -> bool {
+        website::WebVisualCheck.can_refine(result)
+    }
+    fn run(&self, cx: &mut CheckCx) -> Result<CheckResult, ToolError> {
+        website::WebVisualCheck.run(cx)
     }
 }

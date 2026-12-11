@@ -30,11 +30,12 @@ pub fn contract(sees_pictures: bool) -> String {
     )
 }
 
-/// Whether an app is pictured with `--screenshot`. A console program draws no window: with the
+/// Whether an app is pictured with `--screenshot`. An app rebuilt as a website isn't: it has no
+/// program to start, so its built site is served and photographed in a browser instead (#1758). A console program draws no window: with the
 /// original's runs captured they are compared instead ([`super::runs`]), and an app on a console
 /// stack is checked by its build alone. A game keeps its picture check whatever its stack says.
 pub fn pictured(ws: &Workspace) -> bool {
-    super::runs::captured(ws).is_empty() && !stacks::is_console(&ws.manifest.stack)
+    super::runs::captured(ws).is_empty() && !stacks::is_console(&ws.manifest.stack) && !stacks::is_site(&ws.manifest.stack)
 }
 
 /// How long the program may take to start, draw and save its picture (or play its self-test).

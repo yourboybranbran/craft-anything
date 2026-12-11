@@ -5873,3 +5873,21 @@ fn a_builder_that_cannot_resume_is_sent_the_brief_with_a_later_prompt() {
     let resumed = carry_the_brief(true, DECOMPILE_FIRST.to_string(), || panic!("the brief isn't built for a conversation that holds it"));
     assert_eq!(resumed, DECOMPILE_FIRST);
 }
+
+/// #1758: an app rebuilt on a site stack has no program to start, so its brief asks for no
+/// `--screenshot` option and it is pictured in a browser like a website, not by the program check.
+#[test]
+fn an_app_rebuilt_as_a_website_is_pictured_in_a_browser_not_by_a_screenshot_option() {
+    let d = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::create(d.path(), "TipCalc", "Port this app to the browser", TargetRef::None).unwrap();
+    ws.manifest.stack = "React + TypeScript (Vite)".into();
+    ws.save().unwrap();
+    let b = brief(&ws, "app", false, true, None, false, None);
+    assert!(b.contains(kinds::SITE_APP_BRIEF) && !b.contains("Give the program a `--screenshot"), "{b}");
+    assert!(!kinds::screenshot::pictured(&ws), "the program check doesn't apply");
+    let ids: Vec<&str> = AppKind.checks(&ws).iter().map(|c| c.id()).collect();
+    assert!(ids.contains(&CheckResult::WEB_VISUAL), "the built site is photographed: {ids:?}");
+
+    ws.manifest.stack = "Rust + egui (eframe)".into();
+    assert!(kinds::screenshot::pictured(&ws), "a windowed app is still pictured by its program");
+}
