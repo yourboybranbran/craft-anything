@@ -343,7 +343,7 @@ fn backend_picker(app: &mut CraftApp, ui: &mut Ui) {
         spacing.button_padding *= s;
         spacing.icon_width *= s;
         spacing.icon_spacing *= s;
-        widgets::dropdown("backend-picker")
+        let picker = widgets::dropdown("backend-picker")
             .selected_text(theme::label_text(&current, theme::LABEL * s).color(if app.state.backend.is_some() { t.text } else { t.text_dim }))
             .icon(move |ui, rect, _, _| icons::paint(ui, rect.expand(2.0 * s), "chevron-down", 14.0 * s, Tokens::get(ui.ctx()).icon))
             .width(190.0 * s)
@@ -362,8 +362,9 @@ fn backend_picker(app: &mut CraftApp, ui: &mut Ui) {
                     setup = true;
                 }
             })
-            .response
-            .on_hover_text(tr("Which AI answers your questions"));
+            .response;
+        // Named for a screen reader: a hover tip alone gives the control no name (#2813).
+        widgets::named(picker, "Which AI answers your questions").on_hover_text(tr("Which AI answers your questions"));
     });
     if let Some(c) = choice {
         app.choose_backend(c);
