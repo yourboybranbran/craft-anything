@@ -17,11 +17,19 @@ pub fn agent(connect: Duration, first_byte: Duration, body: Duration) -> ureq::A
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .user_agent(USER_AGENT)
+        .tls_config(system_roots())
         .timeout_connect(Some(connect))
         .timeout_recv_response(Some(first_byte))
         .timeout_recv_body(Some(body))
         .build()
         .new_agent()
+}
+
+/// TLS that trusts the operating system's certificate store, not only the roots built into the
+/// program: a company proxy or antivirus that re-signs HTTPS installs its authority there, and
+/// without this every call failed with "UnknownIssuer" (#2164, #2760).
+fn system_roots() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build()
 }
 
 /// How long a streamed answer may take unless its AI sets `timeout_secs`.

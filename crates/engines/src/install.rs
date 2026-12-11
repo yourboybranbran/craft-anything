@@ -240,6 +240,9 @@ fn download_config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope>
         .https_only(true)
         .http_status_as_error(false)
         .user_agent("CraftAnything-dev")
+        // The system's certificate store, so a network that re-signs HTTPS doesn't stop engine
+        // downloads (#2760).
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
         .timeout_recv_body(Some(Duration::from_secs(60 * 20)))
