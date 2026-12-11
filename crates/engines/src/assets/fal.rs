@@ -187,6 +187,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .user_agent("CraftAnything")
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(timeout))
         .timeout_recv_body(Some(Duration::from_secs(10 * 60)))
