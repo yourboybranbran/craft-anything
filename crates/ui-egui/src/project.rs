@@ -2334,15 +2334,28 @@ fn claims_list(ui: &mut Ui, c: &CheckResult, t: &Tokens) {
     }
 }
 
+/// A check's name for its card: the two built-in ones in plain words, any other by its id.
+fn check_label(id: &str) -> String {
+    match id {
+        CheckResult::BUILD => tr("Build"),
+        CheckResult::WEB_VISUAL => tr("Looks"),
+        other => other.replace(['-', '_'], " "),
+    }
+}
+
 fn check_card(app: &mut CraftApp, ui: &mut Ui, ctx: &egui::Context, ws: &Workspace, c: &CheckResult) {
     let t = Tokens::get(ui.ctx());
     widgets::card(&t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             icons::show(ui, "scan-search", theme::icon::LG, t.accent_ink);
+            // A round can run several checks (the build and a comparison); told apart by their
+            // own name, they no longer all read "Check 1" (#2814).
+            let several = ws.manifest.checks.iter().filter(|x| x.round == c.round).count() > 1;
+            let n = if several { format!("{} ({})", c.round, check_label(&c.check)) } else { c.round.to_string() };
             let title = match c.similarity {
-                Some(s) => trf("Check {n}: about {s}% like the original", &[("n", &c.round.to_string()), ("s", &format!("{s:.0}"))]),
-                None => trf("Check {n}", &[("n", &c.round.to_string())]),
+                Some(s) => trf("Check {n}: about {s}% like the original", &[("n", &n), ("s", &format!("{s:.0}"))]),
+                None => trf("Check {n}", &[("n", &n)]),
             };
             ui.label(RichText::new(title).font(theme::semibold(theme::BODY)));
         });
