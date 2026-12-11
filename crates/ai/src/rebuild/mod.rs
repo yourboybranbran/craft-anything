@@ -1158,6 +1158,25 @@ impl Worker {
         };
         // The project's settings as they are now, for an agent that carries on its session.
         let now = || kind.follow_up_sections(&cx).iter().map(|s| format!("\n\n{s}")).collect::<String>() + &pictures_reminder(ws, sees_pictures);
+        // A later prompt in this run goes to the same conversation only when the builder keeps one.
+        // An agent that can't resume (OpenCode starts a new process each turn) would get the
+        // reminder or the follow-up alone, with no brief and no project, and wander (#1793).
+        let (editor, assets) = (self.editor.clone(), self.assets);
+        let carrying = |agent: &dyn Conversation, ws: &Workspace, later: String| -> String {
+            carry_the_brief(api_loop || agent.session_id().is_some(), later, || {
+                let again = BriefCx {
+                    ws,
+                    deep,
+                    ghidra,
+                    editor: editor.as_deref(),
+                    assets,
+                    image_model: image_model.as_deref(),
+                    sees_pictures,
+                    sandboxed: craft_anything_platform::in_flatpak() && !study::tools_run_remotely(remote, api_loop),
+                };
+                brief(kind, &again, opts.message.as_deref())
+            })
+        };
         let mut prompt = match &opts.message {
             // An agent with a saved session gets the follow-up; one without (an API loop) starts
             // from the brief with the request added.
@@ -1285,12 +1304,12 @@ impl Worker {
                     progress.reset();
                     progress.save(&ws.root)?;
                     ws.manifest.not_working_checks = 0;
-                    prompt = p;
+                    prompt = carrying(agent.as_ref(), ws, p);
                     continue;
                 }
                 if !reminded && needs_decompile_reminder(deep, &ws.manifest) {
                     reminded = true;
-                    prompt = DECOMPILE_FIRST.to_string();
+                    prompt = carrying(agent.as_ref(), ws, DECOMPILE_FIRST.to_string());
                     continue;
                 }
             }
@@ -1318,7 +1337,7 @@ impl Worker {
                 progress.reset();
                 progress.save(&ws.root)?;
                 ws.manifest.not_working_checks = 0;
-                prompt = p;
+                prompt = carrying(agent.as_ref(), ws, p);
                 continue;
             }
             let kind_checks = kind.checks(ws);
@@ -1349,6 +1368,7 @@ impl Worker {
             if !api_loop {
                 prompt.push_str(CHECK_BEFORE_REPLYING);
             }
+            prompt = carrying(agent.as_ref(), ws, prompt);
         }
         if let Some(url) = self.preview.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(StaticServer::url) {
             self.emit(RunEvent::Preview(url));
@@ -2276,6 +2296,13 @@ fn run_outcome(result: Result<Result<String, ToolError>, Box<dyn std::any::Any +
             (false, msg, false)
         }
     }
+}
+
+/// A later prompt in a run, for a builder that keeps no conversation: the brief first, as a run
+/// start has it, so the reminder or follow-up doesn't reach a builder that knows nothing of the
+/// project (#1793). A builder that does keep one gets the prompt alone.
+fn carry_the_brief(keeps_conversation: bool, later: String, brief: impl FnOnce() -> String) -> String {
+    if keeps_conversation { later } else { format!("{}\n\n{later}", brief()) }
 }
 
 /// What a builder on an API model is told when it calls a tool that needs consent outside the
