@@ -66,6 +66,9 @@ public class CraftAnythingBridge extends GhidraScript {
     /** How long making a function on demand may take before the bridge gives up. */
     private static final long CREATE_SECONDS = 60;
 
+    /** How long one function's decompile may run before the decompiler gives up on it. */
+    private static final int DECOMPILE_TIMEOUT_SECS = 120;
+
     private String token = "";
     /** Entry points of the functions this run made on demand. */
     private final Set<Address> made = new HashSet<>();
@@ -179,10 +182,17 @@ public class CraftAnythingBridge extends GhidraScript {
                 made.add(f.getEntryPoint());
             }
             boundJumpTables(f);
-            DecompileResults results = decompiler.decompileFunction(f, 0, monitor);
+            // A limit, because 0 means none: one runaway function otherwise held the bridge (which
+            // answers one request at a time) until the client gave up, and every request queued
+            // behind it timed out too (#1711).
+            DecompileResults results = decompiler.decompileFunction(f, DECOMPILE_TIMEOUT_SECS, monitor);
             String c = results != null && results.getDecompiledFunction() != null
                 ? results.getDecompiledFunction().getC() : null;
             if (c == null) {
+                if (results != null && results.isTimedOut()) {
+                    throw new IllegalStateException("the decompiler gave up on this function after "
+                        + DECOMPILE_TIMEOUT_SECS + " seconds");
+                }
                 throw new IllegalStateException("the decompiler gave no result: " + safe(results == null ? null : results.getErrorMessage()));
             }
             String sig = results.getDecompiledFunction().getSignature();
