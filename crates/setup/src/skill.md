@@ -17,6 +17,10 @@ instead; that is faster and more direct.
 - If the `craft-anything` tools are already in your tool list, go straight to work. Don't run setup or
   doctor first.
 - Trust the live tool list and its schemas over this file; the server may be newer or older.
+- When Craft Anything itself runs you (its desktop app starts you over ACP), it gives you its own tool
+  server for the session, and the tools may be named like `editor_craft_anything_<id>` rather than
+  `craft_anything`. Use the names in your live tool list. If a `craft-anything` entry from `setup` is
+  "not connected" while those are present, ignore it and use the session's tools (#2840).
 - If the tools are missing or failing to start, run `craft-anything-cli doctor` and then
   `craft-anything-cli setup --dry-run` and show the user the plan before applying anything. After a
   successful setup the user must restart or reconnect their app.
