@@ -124,6 +124,11 @@ pub fn is_console(stack: &str) -> bool {
     words(stack).contains(" console ")
 }
 
+/// Whether `stack` builds a website (a static site served from dist/, build/ or out/).
+pub fn is_site(stack: &str) -> bool {
+    get(stack).is_some_and(|s| s.site)
+}
+
 pub fn get(name: &str) -> Option<&'static Stack> {
     catalogue().iter().find(|s| s.name == name)
 }
