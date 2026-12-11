@@ -829,7 +829,7 @@ fn ai(app: &mut CraftApp, ui: &mut Ui) {
                                                 }
                                             }
                                         });
-                                    r.response.on_hover_text(&picked);
+                                    widgets::named(r.response, "Model").on_hover_text(&picked);
                                     if widgets::caption_link(ui, "Cancel").clicked() {
                                         close_picker = true;
                                     }

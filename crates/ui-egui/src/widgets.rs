@@ -669,7 +669,10 @@ pub fn link_sized(ui: &mut Ui, label: &str, size: f32) -> Response {
 /// [`link`] with its text styled by the caller (an id in the mono font), and not translated.
 pub fn link_text(ui: &mut Ui, text: RichText) -> Response {
     let t = Tokens::get(ui.ctx());
+    let name = text.text().to_string();
     let r = ui.add(egui::Label::new(text.color(t.accent_ink)).sense(Sense::click()));
+    // A screen reader says "link", not plain text (#2813).
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, name.clone()));
     let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
     if r.hovered() {
         let y = r.rect.bottom();

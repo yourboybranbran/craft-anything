@@ -150,14 +150,17 @@ pub fn show(ui: &mut Ui, fields: &[Field], values: &mut BTreeMap<String, String>
                         }
                     }
                     _ if !f.choices.is_empty() => {
-                        widgets::dropdown(("choice", &f.name)).selected_text(if v.is_empty() { "—".to_string() } else { v.clone() }).show_ui(ui, |ui| {
-                            if !f.required {
-                                widgets::menu_choice(ui, v, String::new(), "—");
-                            }
-                            for c in &f.choices {
-                                widgets::menu_choice(ui, v, c.clone(), c);
-                            }
-                        });
+                        let r =
+                            widgets::dropdown(("choice", &f.name)).selected_text(if v.is_empty() { "—".to_string() } else { v.clone() }).show_ui(ui, |ui| {
+                                if !f.required {
+                                    widgets::menu_choice(ui, v, String::new(), "—");
+                                }
+                                for c in &f.choices {
+                                    widgets::menu_choice(ui, v, c.clone(), c);
+                                }
+                            });
+                        // Named by the field it fills in, for a screen reader (#2813).
+                        widgets::named(r.response, &f.name);
                     }
                     FieldKind::Json => {
                         ui.add(
