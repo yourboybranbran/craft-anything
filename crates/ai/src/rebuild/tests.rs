@@ -4506,14 +4506,9 @@ impl Conversation for AsksConsent {
     }
 }
 
-/// #1938: a tool outside the Build tools that needs consent is refused without a card, and the
-/// builder is told that nobody was asked and where a plugin's consent is set, not "the user said no".
-#[test]
-fn a_build_says_why_it_refused_a_tool_that_needs_consent() {
-    let d = tempfile::tempdir().unwrap();
-    let mut ws = Workspace::create(d.path(), "Sim", "Recreate this game", TargetRef::None).unwrap();
+fn a_worker_for(ws: &Workspace) -> Worker {
     let (tx, _rx) = std::sync::mpsc::channel();
-    let mut w = Worker {
+    Worker {
         wake: Default::default(),
         engine: Arc::new(Engine::new(craft_anything_engine::testing::session())),
         tx,
@@ -4523,7 +4518,7 @@ fn a_build_says_why_it_refused_a_tool_that_needs_consent() {
         inbox: Inbox::new(ws.inbox_dir()),
         editor: None,
         notes: Arc::default(),
-        feed: Arc::new(Mutex::new(feed::FeedLog::open(&ws))),
+        feed: Arc::new(Mutex::new(feed::FeedLog::open(ws))),
         keys: crate::KeyStore::file_only(ws.root.join("keys.toml")),
         kept_checks: Mutex::default(),
         long_step: Default::default(),
@@ -4534,13 +4529,46 @@ fn a_build_says_why_it_refused_a_tool_that_needs_consent() {
         self_check: None,
         reset_progress_after_notes: false,
         taken_in_turn: Vec::new(),
-    };
+    }
+}
+
+/// #1938: a tool outside the Build tools that needs consent is refused without a card, and the
+/// builder is told that nobody was asked and where a plugin's consent is set, not "the user said no".
+#[test]
+fn a_build_says_why_it_refused_a_tool_that_needs_consent() {
+    let d = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::create(d.path(), "Sim", "Recreate this game", TargetRef::None).unwrap();
+    let mut w = a_worker_for(&ws);
     let mut builder = AsksConsent::default();
     w.turn(&mut ws, &mut builder, "Build it.", true, None).unwrap();
     assert_eq!(builder.allowed, ["1"], "the Build tools apply the approval policy themselves");
     let [(id, why)] = &builder.refused[..] else { panic!("{:?}", builder.refused) };
     assert_eq!(id, "2");
     assert!(why.contains("plugin_tool") && why.contains("Nobody was asked") && why.contains("`consent`"), "{why}");
+    assert!(why.contains("Other tools"), "it says where the project's choice is: {why}");
+}
+
+/// #1938: "Other tools" set to Allow in the project lets a plugin's tool run during a build; Ask
+/// and Refuse don't, as no card can be shown mid-build.
+#[test]
+fn a_project_that_allows_other_tools_lets_a_plugins_tool_run_in_a_build() {
+    use craft_anything_engine::workspace::{ActionKind, Approval};
+    let d = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::create(d.path(), "Sim", "Recreate this game", TargetRef::None).unwrap();
+    for (choice, runs) in [(Approval::Allow, true), (Approval::Ask, false), (Approval::Refuse, false)] {
+        ws.manifest.approvals.insert(ActionKind::OtherTools, choice);
+        let mut w = a_worker_for(&ws);
+        let mut builder = AsksConsent::default();
+        if !runs {
+            w.turn(&mut ws, &mut builder, "Build it.", true, None).unwrap();
+            assert_eq!(builder.allowed, ["1"], "{choice:?}");
+            assert_eq!(builder.refused.len(), 1, "{choice:?}");
+        } else {
+            w.turn(&mut ws, &mut builder, "Build it.", true, None).unwrap();
+            assert_eq!(builder.allowed, ["1", "2"], "{choice:?}");
+            assert!(builder.refused.is_empty(), "{choice:?}");
+        }
+    }
 }
 
 /// A later request's run, reading the project from disk, reminds only a builder that never

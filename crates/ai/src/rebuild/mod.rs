@@ -860,6 +860,16 @@ impl Worker {
     }
 
     /// The engine whose session the app shows: the app's, beside a run with an engine of its own.
+    /// Whether the project's own choice lets this tool run during a build: "Other tools" set to
+    /// Allow covers a plugin's tools, which need consent but have no approval rule of their own.
+    /// Only an explicit Allow does; Ask can't be asked here (no card is shown mid-build), and a
+    /// kind left on Default is Auto mode's refusal or manual mode's ask (#1938).
+    fn project_allows_other_tool(&self, ws: &Workspace, tool: &str) -> bool {
+        use craft_anything_engine::workspace::{ActionKind, Approval};
+        let chosen = ws.manifest.approvals.get(&ActionKind::OtherTools).copied();
+        chosen == Some(Approval::Allow) && craft_anything_engine::tools::interaction_tools::kind_of(Some(ws), tool, &Value::Null) == ActionKind::OtherTools
+    }
+
     fn shown(&self) -> Arc<Engine> {
         self.engine.app().unwrap_or_else(|| self.engine.clone())
     }
@@ -2039,7 +2049,9 @@ impl Worker {
                     // Our own loop asks before tools that need consent. The Build tools are the
                     // builder's job (they apply the approval policy themselves); nothing else runs.
                     AgentEvent::ConsentNeeded { call_id, tool, .. } => {
-                        if self.engine.registry().get(tool).is_some_and(|s| s.toolset == craft_anything_engine::Toolset::Build) {
+                        if self.engine.registry().get(tool).is_some_and(|s| s.toolset == craft_anything_engine::Toolset::Build)
+                            || self.project_allows_other_tool(ws, tool)
+                        {
                             agent.answer_consent(call_id, true);
                         } else {
                             // Nobody was asked: say so, or the model invents a reason (#1938).
@@ -2281,7 +2293,8 @@ fn run_outcome(result: Result<Result<String, ToolError>, Box<dyn std::any::Any +
 /// What a builder on an API model is told when it calls a tool that needs consent outside the
 /// Build tools: the build refuses those itself, without asking the person (#1938).
 pub const BUILD_REFUSES_CONSENT: &str = "Nobody was asked: a build doesn't run tools that need the person's consent, so this one didn't run. \
-For a plugin's tool, the plugin's `consent` setting in the person's config.toml decides whether it needs consent";
+For a plugin's tool, the person can set \"Other tools\" to Allow in this project's approvals, \
+or turn off the plugin's `consent` setting in their config.toml";
 
 /// Checks in a row that may find the build not working before the run stops and asks for a new
 /// request. Each "Try again" used to start another `max_rounds` of checks, with nothing counting
