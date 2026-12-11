@@ -641,8 +641,19 @@ pub fn preview(ws: &Workspace) -> Result<StaticServer, ToolError> {
 /// Deep mode on a program requires decompiling, so a build turn that ends without the builder
 /// ever having decompiled in this project gets [`DECOMPILE_FIRST`] (once per run). A decompile in
 /// an earlier run counts: each request from the person starts a new run.
-fn needs_decompile_reminder(deep: bool, manifest: &craft_anything_engine::workspace::Manifest) -> bool {
-    deep && matches!(manifest.target, TargetRef::Local { .. }) && !manifest.decompiled
+///
+/// A builder that has no access to our tools (`tools_given` false) can't decompile, so telling it
+/// to only sends it hunting for a way (#2169).
+fn needs_decompile_reminder(deep: bool, tools_given: bool, manifest: &craft_anything_engine::workspace::Manifest) -> bool {
+    deep && tools_given && matches!(manifest.target, TargetRef::Local { .. }) && !manifest.decompiled
+}
+
+/// Whether a started tool reads the program's code, which is what Deep mode asks for. Native
+/// programs go through the pseudocode tool; .NET, Java, Android and JavaScript targets have their
+/// own readers, and the brief sends the builder to those (#2168).
+fn reads_program_code(tool_id: &str) -> bool {
+    tool_id == craft_anything_engine::tools::native_function::PSEUDOCODE_TOOL
+        || ["managed_", "java_", "android_", "js_"].iter().any(|prefix| tool_id.starts_with(prefix))
 }
 
 struct Worker {
@@ -1019,6 +1030,10 @@ impl Worker {
         // Fail before any work when the agent's tools are missing or it can't sign in.
         let remote_host = entry.config.ssh_host.as_deref().map(str::trim).filter(|h| !h.is_empty());
         let remote = remote_host.is_some();
+        // Whether the builder can call our tools at all: an API conversation does, a command-line
+        // agent only when its adapter hands the tool server over.
+        let tools_given =
+            api.is_some() || crate::cli_agents::grants::grants(opts.adapters.for_backend(&entry.config.model, &entry.options).as_ref()).tool_server.given();
         // What the agent's own sign-in check says it is billed to, when it says (R5.3).
         let mut agent_billing = None;
         if api.is_none() {
@@ -1288,7 +1303,7 @@ impl Worker {
                     prompt = p;
                     continue;
                 }
-                if !reminded && needs_decompile_reminder(deep, &ws.manifest) {
+                if !reminded && needs_decompile_reminder(deep, tools_given, &ws.manifest) {
                     reminded = true;
                     prompt = DECOMPILE_FIRST.to_string();
                     continue;
@@ -2047,9 +2062,7 @@ impl Worker {
                         }
                     }
                     // Decided on the tool's own id (its CLI and `mcp__…__` names included).
-                    AgentEvent::ToolStarted { tool, .. }
-                        if self.engine.registry().canonical(tool) == Some(craft_anything_engine::tools::native_function::PSEUDOCODE_TOOL) =>
-                    {
+                    AgentEvent::ToolStarted { tool, .. } if self.engine.registry().canonical(tool).is_some_and(reads_program_code) => {
                         ws.manifest.decompiled = true
                     }
                     AgentEvent::Error { message, remediation, .. } => failed = Some((message.clone(), remediation.clone())),

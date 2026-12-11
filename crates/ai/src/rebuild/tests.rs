@@ -4551,13 +4551,27 @@ fn a_later_request_is_reminded_only_when_nothing_was_decompiled() {
     let program = TargetRef::Local { path: d.path().join("game.exe") };
     let mut ws = Workspace::create(d.path(), "Sim", "Recreate this game", program).unwrap();
     let reopened = |ws: &Workspace| Workspace::open(&ws.root).unwrap().manifest;
-    assert!(needs_decompile_reminder(true, &reopened(&ws)), "nothing decompiled yet");
-    assert!(!needs_decompile_reminder(false, &reopened(&ws)), "Clean room never decompiles");
+    assert!(needs_decompile_reminder(true, true, &reopened(&ws)), "nothing decompiled yet");
+    assert!(!needs_decompile_reminder(false, true, &reopened(&ws)), "Clean room never decompiles");
     ws.manifest.decompiled = true;
     ws.save().unwrap();
-    assert!(!needs_decompile_reminder(true, &reopened(&ws)), "decompiled in an earlier run");
+    assert!(!needs_decompile_reminder(true, true, &reopened(&ws)), "decompiled in an earlier run");
     let none = Workspace::create(d.path(), "Notes", "A notes app", TargetRef::None).unwrap();
-    assert!(!needs_decompile_reminder(true, &none.manifest), "no program to decompile");
+    assert!(!needs_decompile_reminder(true, true, &none.manifest), "no program to decompile");
+}
+
+/// #2169, #2168: a builder with no access to our tools isn't told to use them, and reading a
+/// .NET, Java, Android or JavaScript program's code counts as the decompiling Deep mode asks for.
+#[test]
+fn the_decompile_reminder_fits_the_builder_and_the_target() {
+    let d = tempfile::tempdir().unwrap();
+    let program = TargetRef::Local { path: d.path().join("game.exe") };
+    let ws = Workspace::create(d.path(), "Sim", "Recreate this game", program).unwrap();
+    assert!(!needs_decompile_reminder(true, false, &ws.manifest), "it can't call the tool");
+    for tool in ["managed_members_list", "java_method_show", "android_jeb_decompile", "js_function_explain", "native_function_pseudocode"] {
+        assert!(reads_program_code(tool), "{tool} reads the program's code");
+    }
+    assert!(!reads_program_code("core_target_open"), "opening a target reads no code");
 }
 
 #[test]
